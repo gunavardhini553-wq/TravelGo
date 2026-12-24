@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% block title %}My Trips & E-Tickets — Travel Go{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container flex-between">
+    <div>
+      <h1>My Trips & Bookings</h1>
+      <p>View printable e-tickets, adjust dates or travelers, check refund estimates, and track live confirmation status.</p>
+    </div>
+    <a href="{{ url_for('explore') }}" class="btn btn-primary">+ Book Another Trip</a>
+  </div>
+</section>
+
+<section class="section-sm">
+  <div class="container">
+    <div class="flex-between mb-2">
+      <div class="tab-pills" id="status-tabs">
+        <button type="button" class="tab-pill active" data-status="all">All Trips</button>
+        <button type="button" class="tab-pill" data-status="confirmed">Confirmed</button>
+        <button type="button" class="tab-pill" data-status="pending">Pending</button>
+        <button type="button" class="tab-pill" data-status="completed">Completed</button>
+        <button type="button" class="tab-pill" data-status="cancelled">Cancelled</button>
+      </div>
+      <div class="small muted" id="bk-count">Loading…</div>
+    </div>
+
+    <div id="bookings-list"></div>
+    <div id="bk-empty" class="empty-state hidden">
+      <div class="icon">🧳</div>
+      <h3>No trips in this view yet</h3>
+      <p>Discover curated packages, boutique stays, or flights and book in seconds.</p>
+      <a href="{{ url_for('explore') }}" class="btn btn-teal mt-2">Explore Destinations</a>
+    </div>
+  </div>
+</section>
+
+<!-- Printable E-Ticket Modal -->
+<div class="modal-backdrop" id="ticket-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Travel Go E-Ticket</h2>
+      <button type="button" class="modal-close" onclick="TG.closeModal('ticket-modal')">×</button>
+    </div>
+    <div class="ticket-box" id="ticket-body"></div>
+    <div class="flex mt-3 no-print" style="justify-content:flex-end;">
+      <button type="button" class="btn btn-teal" onclick="window.print()">Print / Save PDF</button>
+      <button type="button" class="btn btn-outline" onclick="TG.closeModal('ticket-modal')">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modify Booking Modal -->
+<div class="modal-backdrop" id="edit-booking-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Modify Booking</h2>
+      <button type="button" class="modal-close" onclick="TG.closeModal('edit-booking-modal')">×</button>
+    </div>
+    <form id="edit-booking-form">
+      <input type="hidden" id="edit-bk-id" />
+      <div class="form-row">
+        <div class="form-group">
+          <label for="edit-bk-in">Check-in / Departure</label>
+          <input type="date" id="edit-bk-in" class="input" required />
+        </div>
+        <div class="form-group">
+          <label for="edit-bk-out">Check-out / Return</label>
+          <input type="date" id="edit-bk-out" class="input" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="edit-bk-travelers">Travelers</label>
+        <input type="number" id="edit-bk-travelers" class="input" min="1" max="12" required />
+      </div>
+      <div class="form-group">
+        <label for="edit-bk-notes">Special Requests</label>
+        <textarea id="edit-bk-notes" class="textarea"></textarea>
+      </div>
+      <div class="flex" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-outline" onclick="TG.closeModal('edit-booking-modal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Changes & Notify</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let ALL_BOOKINGS = [];
+  let ACTIVE_STATUS = "all";
+
+  async function loadBookings() {
+    try {
+      const qs = ACTIVE_STATUS === "all" ? "" : `?status=${encodeURIComponent(ACTIVE_STATUS)}`;
+      const data = await TG.api("/api/bookings" + qs);
+      ALL_BOOKINGS = data.bookings || [];
+      document.getElementById("bk-count").textContent = `${ALL_BOOKINGS.length} booking(s)`;
+      renderBookings();
+    } catch (err) {
+      TG.toast(err.message, "error");
+    }
+  }
+
+  function renderBookings() {
+    const wrap = document.getElementById("bookings-list");
+    const empty = document.getElementById("bk-empty");
+    if (!ALL_BOOKINGS.length) {
+      wrap.innerHTML = "";
+      empty.classList.remove("hidden");
+      return;
+    }
+    empty.classList.add("hidden");
+    wrap.innerHTML = ALL_BOOKINGS.map((b) => {
+      const canModify = b.status === "confirmed" || b.status === "pending";
+      const refundNote = b.status === "cancelled" && b.refund_amount > 0
+        ? `<div class="small" style="color:var(--green-600);font-weight:700;">Refund initiated: ${TG.money(b.refund_amount)}</div>`
+        : "";
+      return `
+        <article class="booking-card">
+          <img src="${TG.escape(b.image)}" alt="${TG.escape(b.item_title)}" />
+          <div>
+            <div class="flex" style="flex-wrap:wrap;gap:8px;margin-bottom:6px;">
+              <span class="status-badge status-${TG.escape(b.status)}">${TG.escape(b.status)}</span>
+              <span class="pill-tag ${TG.escape(b.item_type)}">${TG.escape(b.item_type)}</span>
+              <span class="small muted">PNR: <strong>${TG.escape(b.pnr)}</strong></span>
+            </div>
+            <h3 class="card-title" style="margin-bottom:4px;">${TG.escape(b.item_title)}</h3>
+            <div class="small muted">${TG.escape(b.destination)} · ${TG.escape(b.check_in)} → ${TG.escape(b.check_out)}</div>
+            <div class="small mt-1">
+              <strong>${b.travelers}</strong> traveler(s) · Tier: <strong>${TG.escape(b.tier)}</strong> · Total: <strong>${TG.money(b.total_amount)}</strong>
+              ${b.promo_code ? `<span class="muted">(Promo: ${TG.escape(b.promo_code)})</span>` : ""}
+            </div>
+            ${b.special_requests ? `<div class="small muted mt-1">Note: ${TG.escape(b.special_requests)}</div>` : ""}
+            ${refundNote}
+          </div>
+          <div class="booking-actions">
+            <button type="button" class="btn btn-teal btn-sm" onclick="openTicket('${TG.escape(b.booking_id)}')">E-Ticket</button>
+            ${canModify ? `<button type="button" class="btn btn-outline btn-sm" onclick="openEdit('${TG.escape(b.booking_id)}')">Modify</button>` : ""}
+            ${canModify ? `<button type="button" class="btn btn-danger btn-sm" onclick="cancelBooking('${TG.escape(b.booking_id)}')">Cancel</button>` : ""}
+          </div>
+        </article>
+      `;
+    }).join("");
+  }
+
+  function openTicket(id) {
+    const b = ALL_BOOKINGS.find((x) => x.booking_id === id);
+    if (!b) return;
+    document.getElementById("ticket-body").innerHTML = `
+      <div class="flex-between" style="border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:14px;">
+        <div>
+          <div class="small muted">TRAVEL GO ELECTRONIC TICKET</div>
+          <div class="ticket-pnr">${TG.escape(b.pnr)}</div>
+        </div>
+        <span class="status-badge status-${TG.escape(b.status)}">${TG.escape(b.status)}</span>
+      </div>
+      <h3 style="margin:0 0 4px;">${TG.escape(b.item_title)}</h3>
+      <div class="small muted mb-2">${TG.escape(b.destination)} · Booking ID: ${TG.escape(b.booking_id)}</div>
+      <div class="form-row small">
+        <div><strong>Traveler</strong><div>${TG.escape(b.user_name)}</div><div class="muted">${TG.escape(b.user_email)}</div></div>
+        <div><strong>Travel Dates</strong><div>${TG.escape(b.check_in)} → ${TG.escape(b.check_out)}</div><div class="muted">${b.travelers} traveler(s) · ${TG.escape(b.tier)}</div></div>
+      </div>
+      <div class="price-summary mt-2">
+        <div class="price-row"><span>Subtotal</span><span>${TG.money(b.subtotal)}</span></div>
+        ${b.discount > 0 ? `<div class="price-row discount"><span>Discount (${TG.escape(b.promo_code)})</span><span>-${TG.money(b.discount)}</span></div>` : ""}
+        <div class="price-row"><span>Taxes & Protection</span><span>${TG.money(b.taxes)}</span></div>
+        <div class="price-row total"><span>Total Paid</span><span>${TG.money(b.total_amount)}</span></div>
+      </div>
+      <div class="small muted" style="text-align:center;">Issued by Travel Go Cloud Platform · Show this PNR at check-in or boarding.</div>
+    `;
+    TG.openModal("ticket-modal");
+  }
+
+  function openEdit(id) {
+    const b = ALL_BOOKINGS.find((x) => x.booking_id === id);
+    if (!b) return;
+    document.getElementById("edit-bk-id").value = b.booking_id;
+    document.getElementById("edit-bk-in").value = b.check_in;
+    document.getElementById("edit-bk-out").value = b.check_out || "";
+    document.getElementById("edit-bk-travelers").value = b.travelers;
+    document.getElementById("edit-bk-notes").value = b.special_requests || "";
+    TG.openModal("edit-booking-modal");
+  }
+
+  async function cancelBooking(id) {
+    if (!confirm("Cancel this booking? Refund policy: 90% if 7+ days before departure, 70% within 7 days.")) return;
+    try {
+      const data = await TG.api(`/api/bookings/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+      TG.toast(data.message, "success");
+      loadBookings();
+    } catch (err) {
+      TG.toast(err.message, "error");
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    loadBookings();
+    document.querySelectorAll("#status-tabs .tab-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ACTIVE_STATUS = btn.dataset.status;
+        document.querySelectorAll("#status-tabs .tab-pill").forEach((b) => b.classList.toggle("active", b === btn));
+        loadBookings();
+      });
+    });
+
+    document.getElementById("edit-booking-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("edit-bk-id").value;
+      try {
+        const data = await TG.api(`/api/bookings/${encodeURIComponent(id)}`, {
+          method: "PUT",
+          body: {
+            check_in: document.getElementById("edit-bk-in").value,
+            check_out: document.getElementById("edit-bk-out").value,
+            travelers: parseInt(document.getElementById("edit-bk-travelers").value, 10),
+            special_requests: document.getElementById("edit-bk-notes").value.trim(),
+          },
+        });
+        TG.closeModal("edit-booking-modal");
+        TG.toast(data.message + " SNS update logged.", "success");
+        loadBookings();
+      } catch (err) {
+        TG.toast(err.message, "error");
+      }
+    });
+  });
+</script>
+{% endblock %}

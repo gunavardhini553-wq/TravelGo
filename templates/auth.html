@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Sign In or Join — Travel Go{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="auth-shell">
+    <div class="auth-visual">
+      <img src="{{ url_for('static', filename='images/dest-santorini.jpg') }}" alt="Santorini cliffside sunset" />
+      <div class="scrim"></div>
+      <div>
+        <div class="hero-eyebrow" style="margin-bottom:12px;">✦ Travel Go Cloud Account</div>
+        <h2 style="font-family:var(--font-serif);font-size:2rem;margin:0 0 8px;line-height:1.15;">Your journeys, saved securely in the cloud.</h2>
+        <p class="small" style="opacity:0.88;margin:0;">Manage bookings, printable e-tickets, wishlist escapes, custom itineraries, and real-time SNS alerts from one account.</p>
+      </div>
+    </div>
+
+    <div class="auth-form-panel">
+      <div class="tab-pills mb-2">
+        <button type="button" class="tab-pill active" id="tab-login" onclick="switchAuth('login')">Sign In</button>
+        <button type="button" class="tab-pill" id="tab-register" onclick="switchAuth('register')">Create Account</button>
+      </div>
+
+      <form id="login-form">
+        <h2 style="margin:0 0 4px;font-family:var(--font-serif);color:var(--teal-900);">Welcome back</h2>
+        <p class="small muted mb-2">Sign in to access your trips and instant booking.</p>
+
+        <div class="form-group">
+          <label for="login-email">Email Address</label>
+          <input type="email" id="login-email" class="input" placeholder="you@example.com" required />
+        </div>
+        <div class="form-group">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" class="input" placeholder="••••••••" required />
+        </div>
+        <button type="submit" class="btn btn-teal btn-block btn-lg" id="login-btn">Sign In</button>
+
+        <div class="demo-box">
+          <strong>Quick Demo Sign-In</strong>
+          <div class="flex mt-1" style="flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="fillDemo('traveler@travelgo.com','Travel@123')">Traveler Demo</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="fillDemo('admin@travelgo.com','Admin@123')">Admin Console</button>
+          </div>
+          <div class="muted mt-1" style="font-size:0.76rem;">
+            Traveler: <code>traveler@travelgo.com</code> / <code>Travel@123</code><br />
+            Admin: <code>admin@travelgo.com</code> / <code>Admin@123</code>
+          </div>
+        </div>
+      </form>
+
+      <form id="register-form" class="hidden">
+        <h2 style="margin:0 0 4px;font-family:var(--font-serif);color:var(--teal-900);">Create your account</h2>
+        <p class="small muted mb-2">Join Travel Go and unlock promo code <strong>WELCOME15</strong>.</p>
+
+        <div class="form-group">
+          <label for="reg-name">Full Name</label>
+          <input type="text" id="reg-name" class="input" placeholder="Alex Rivera" required />
+        </div>
+        <div class="form-group">
+          <label for="reg-email">Email Address</label>
+          <input type="email" id="reg-email" class="input" placeholder="alex@example.com" required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="reg-phone">Phone (optional)</label>
+            <input type="tel" id="reg-phone" class="input" placeholder="+1-555-0142" />
+          </div>
+          <div class="form-group">
+            <label for="reg-password">Password</label>
+            <input type="password" id="reg-password" class="input" minlength="6" placeholder="Min 6 chars" required />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="reg-btn">Create Traveler Account</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const NEXT_URL = {{ next_url|tojson }};
+
+  function switchAuth(mode) {
+    document.getElementById("login-form").classList.toggle("hidden", mode !== "login");
+    document.getElementById("register-form").classList.toggle("hidden", mode !== "register");
+    document.getElementById("tab-login").classList.toggle("active", mode === "login");
+    document.getElementById("tab-register").classList.toggle("active", mode === "register");
+  }
+
+  function fillDemo(email, password) {
+    document.getElementById("login-email").value = email;
+    document.getElementById("login-password").value = password;
+    TG.toast("Demo credentials filled — click Sign In.", "info");
+  }
+
+  document.getElementById("login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("login-btn");
+    btn.disabled = true;
+    try {
+      const data = await TG.api("/api/auth/login", {
+        method: "POST",
+        body: {
+          email: document.getElementById("login-email").value.trim(),
+          password: document.getElementById("login-password").value,
+        },
+      });
+      TG.toast(data.message, "success");
+      const target = data.user.role === "admin" && NEXT_URL === "/" ? "/admin" : NEXT_URL;
+      setTimeout(() => { window.location.href = target || "/"; }, 350);
+    } catch (err) {
+      TG.toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("register-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("reg-btn");
+    btn.disabled = true;
+    try {
+      const data = await TG.api("/api/auth/register", {
+        method: "POST",
+        body: {
+          name: document.getElementById("reg-name").value.trim(),
+          email: document.getElementById("reg-email").value.trim(),
+          phone: document.getElementById("reg-phone").value.trim(),
+          password: document.getElementById("reg-password").value,
+        },
+      });
+      TG.toast(data.message, "success");
+      setTimeout(() => { window.location.href = NEXT_URL || "/"; }, 400);
+    } catch (err) {
+      TG.toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+</script>
+{% endblock %}

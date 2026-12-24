@@ -1,0 +1,423 @@
+{% extends "base.html" %}
+{% block title %}{{ item.title }} — Travel Go{% endblock %}
+
+{% block content %}
+<section class="section-sm">
+  <div class="container">
+    <div class="flex-between mb-2">
+      <a href="{{ url_for('explore') }}" class="btn btn-ghost btn-sm">← Back to Explore</a>
+      <div class="flex">
+        <span class="pill-tag {{ item.type }}">{{ item.type|capitalize }}{% if item.badge %} · {{ item.badge }}{% endif %}</span>
+        <button type="button" class="wish-btn {% if in_wishlist %}active{% endif %}" id="detail-wish-btn"
+          onclick="TG.toggleWishlist('{{ item.item_id }}', this)" aria-label="Save to wishlist">
+          {{ '♥' if in_wishlist else '♡' }}
+        </button>
+      </div>
+    </div>
+
+    <div class="detail-layout">
+      <div>
+        <img src="{{ item.image }}" alt="{{ item.title }}" class="detail-hero-img" />
+
+        <div class="panel mt-3">
+          <div class="flex-between">
+            <div>
+              <div class="eyebrow">{{ item.destination }}, {{ item.country }} · {{ item.region }}</div>
+              <h1 class="section-title" style="font-size:2rem;">{{ item.title }}</h1>
+            </div>
+            <div class="rating" style="font-size:1.1rem;">
+              <span class="star">★</span> <span id="avg-rating">{{ '%.1f'|format(item.rating) }}</span>
+              <span class="muted small">(<span id="rev-count">{{ reviews|length }}</span> reviews)</span>
+            </div>
+          </div>
+          <p class="muted mt-2">{{ item.summary }}</p>
+          <div class="flex mt-2 small" style="flex-wrap:wrap;gap:18px;">
+            <span><strong>Duration:</strong> {{ item.duration }}</span>
+            <span><strong>Provider:</strong> {{ item.provider }}</span>
+            <span><strong>Available:</strong> <span id="avail-slots">{{ item.available_slots }}</span> slot(s)</span>
+          </div>
+
+          {% if item.route %}
+          <div class="alert alert-info mt-2">
+            <strong>Flight Schedule:</strong> {{ item.route.from }} ({{ item.route.departure }}) → {{ item.route.to }} ({{ item.route.arrival }}) · {{ item.route.stops }}
+          </div>
+          {% endif %}
+        </div>
+
+        {% if item.highlights %}
+        <div class="panel">
+          <h2 class="card-title" style="font-size:1.25rem;margin-bottom:14px;">What's Included</h2>
+          <ul class="highlights-list">
+            {% for h in item.highlights %}<li>{{ h }}</li>{% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+
+        {% if item.amenities %}
+        <div class="panel">
+          <h2 class="card-title" style="font-size:1.25rem;margin-bottom:14px;">Property Amenities</h2>
+          <div class="flex" style="flex-wrap:wrap;gap:8px;">
+            {% for a in item.amenities %}<span class="tab-pill" style="cursor:default;">{{ a }}</span>{% endfor %}
+          </div>
+        </div>
+        {% endif %}
+
+        {% if item.itinerary_days %}
+        <div class="panel">
+          <h2 class="card-title" style="font-size:1.25rem;margin-bottom:14px;">Sample Day-by-Day Itinerary</h2>
+          <div class="itinerary-timeline">
+            {% for d in item.itinerary_days %}
+            <div class="timeline-day">
+              <div class="day-badge">Day {{ d.day }}</div>
+              <div>
+                <strong>{{ d.title }}</strong>
+                <div class="small muted">{{ d.desc }}</div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+
+        <div class="panel">
+          <h2 class="card-title" style="font-size:1.25rem;margin-bottom:14px;">Traveler Reviews</h2>
+          {% if current_user %}
+          <form id="review-form" class="mb-2" style="padding-bottom:16px;border-bottom:1px solid var(--border);">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="rev-rating">Your Rating</label>
+                <select id="rev-rating" class="select">
+                  <option value="5">★★★★★ (5) — Exceptional</option>
+                  <option value="4">★★★★☆ (4) — Great</option>
+                  <option value="3">★★★☆☆ (3) — Good</option>
+                  <option value="2">★★☆☆☆ (2) — Fair</option>
+                  <option value="1">★☆☆☆☆ (1) — Needs work</option>
+                </select>
+              </div>
+              <div class="form-group" style="justify-content:flex-end;">
+                <button type="submit" class="btn btn-outline">Post Review</button>
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <textarea id="rev-comment" class="textarea" placeholder="Share tips about this trip, stay, or flight…" required></textarea>
+            </div>
+          </form>
+          {% else %}
+            <div class="alert alert-info">Want to share your experience? <a href="{{ url_for('auth_page', next=request.path) }}" style="text-decoration:underline;font-weight:700;">Sign in</a> to post a review.</div>
+          {% endif %}
+
+          <div id="reviews-list">
+            {% if reviews %}
+              {% for r in reviews %}
+              <div class="review-card">
+                <div class="flex-between">
+                  <strong>{{ r.user_name }}</strong>
+                  <span class="rating"><span class="star">★</span> {{ r.rating }}/5</span>
+                </div>
+                <p class="small muted mt-1" style="margin-bottom:0;">{{ r.comment }}</p>
+              </div>
+              {% endfor %}
+            {% else %}
+              <p class="small muted" id="no-reviews">No reviews yet. Be the first traveler to review this listing!</p>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Booking Widget -->
+      <aside class="booking-widget">
+        <div class="panel">
+          <div class="flex-between mb-2">
+            <div>
+              {% if item.original_price and item.original_price > item.price %}
+                <span class="price-strike small muted" style="text-decoration:line-through;">${{ '%.0f'|format(item.original_price) }}</span>
+              {% endif %}
+              <div style="font-size:1.9rem;font-weight:800;color:var(--teal-900);line-height:1;">
+                ${{ '%.0f'|format(item.price) }}
+                <span class="small muted" style="font-weight:500;">{{ '/ night' if item.type == 'hotel' else '/ traveler' }}</span>
+              </div>
+            </div>
+            <span class="status-badge status-confirmed">Instant PNR</span>
+          </div>
+
+          <form id="booking-form">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="bk-checkin">{{ 'Check-in Date' if item.type == 'hotel' else 'Travel Date' }}</label>
+                <input type="date" id="bk-checkin" class="input" required />
+              </div>
+              {% if item.type == 'hotel' %}
+              <div class="form-group">
+                <label for="bk-checkout">Check-out Date</label>
+                <input type="date" id="bk-checkout" class="input" required />
+              </div>
+              {% else %}
+              <div class="form-group">
+                <label for="bk-travelers">Travelers</label>
+                <input type="number" id="bk-travelers" class="input" min="1" max="{{ [item.available_slots, 12]|min if item.available_slots > 0 else 1 }}" value="2" required />
+              </div>
+              {% endif %}
+            </div>
+
+            {% if item.type == 'hotel' %}
+            <div class="form-group">
+              <label for="bk-travelers">Guests</label>
+              <input type="number" id="bk-travelers" class="input" min="1" max="{{ [item.available_slots, 12]|min if item.available_slots > 0 else 1 }}" value="2" required />
+            </div>
+            {% endif %}
+
+            <div class="form-group">
+              <label for="bk-tier">{{ 'Room Category' if item.type == 'hotel' else ('Cabin Class' if item.type == 'flight' else 'Package Tier') }}</label>
+              <select id="bk-tier" class="select">
+                {% for name, mult in tier_options %}
+                  <option value="{{ name }}" data-mult="{{ mult }}">{{ name }}{% if mult > 1 %} (×{{ mult }}){% endif %}</option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="bk-promo">Promo Code (optional)</label>
+              <div class="flex">
+                <input type="text" id="bk-promo" class="input" placeholder="e.g. TRAVELGO10" style="text-transform:uppercase;" />
+                <button type="button" class="btn btn-outline btn-sm" id="apply-promo-btn">Apply</button>
+              </div>
+              <div class="small muted mt-1" id="promo-msg">Try: TRAVELGO10 · WELCOME15 · FLYHIGH50</div>
+            </div>
+
+            <div class="form-group">
+              <label for="bk-notes">Special Requests</label>
+              <textarea id="bk-notes" class="textarea" style="min-height:68px;" placeholder="Dietary preference, early check-in, window seat…"></textarea>
+            </div>
+
+            <div class="price-summary" id="price-summary">
+              <div class="price-row"><span id="sum-label">Subtotal</span><span id="sum-sub">$0</span></div>
+              <div class="price-row discount hidden" id="sum-disc-row"><span>Promo Discount</span><span id="sum-disc">-$0</span></div>
+              <div class="price-row"><span>Taxes & Cloud Protection (8%)</span><span id="sum-tax">$0</span></div>
+              <div class="price-row total"><span>Total Due</span><span id="sum-total">$0</span></div>
+            </div>
+
+            {% if current_user %}
+              <button type="submit" class="btn btn-primary btn-lg btn-block" id="book-submit-btn" {% if item.available_slots < 1 %}disabled{% endif %}>
+                {{ 'Sold Out' if item.available_slots < 1 else 'Confirm & Book Now' }}
+              </button>
+            {% else %}
+              <a href="{{ url_for('auth_page', next=request.path) }}" class="btn btn-primary btn-lg btn-block">Sign In to Complete Booking</a>
+            {% endif %}
+            <p class="small muted mt-2" style="text-align:center;margin-bottom:0;">
+              Free cancellation (90% refund) 7+ days before departure · Instant SNS alert sent.
+            </p>
+          </form>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- Booking Success Modal -->
+<div class="modal-backdrop" id="booking-success-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Booking Confirmed!</h2>
+      <button type="button" class="modal-close" onclick="TG.closeModal('booking-success-modal')">×</button>
+    </div>
+    <div class="ticket-box">
+      <div class="small muted">CONFIRMATION PNR</div>
+      <div class="ticket-pnr" id="conf-pnr">TG000000</div>
+      <h3 id="conf-title" style="margin:10px 0 4px;"></h3>
+      <div class="small muted" id="conf-dates"></div>
+      <div class="mt-2"><strong>Total Paid:</strong> <span id="conf-total"></span></div>
+      <div class="alert alert-info mt-2 small" id="conf-sns"></div>
+    </div>
+    <div class="flex mt-3" style="justify-content:flex-end;">
+      <a href="{{ url_for('bookings_page') }}" class="btn btn-teal">View My Trips & E-Ticket</a>
+      <button type="button" class="btn btn-outline" onclick="TG.closeModal('booking-success-modal')">Stay Here</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const ITEM_ID = {{ item.item_id|tojson }};
+  const ITEM_TYPE = {{ item.type|tojson }};
+  const BASE_PRICE = {{ item.price|tojson }};
+  let APPLIED_PROMO = "";
+
+  function initDates() {
+    const inEl = document.getElementById("bk-checkin");
+    const outEl = document.getElementById("bk-checkout");
+    const d1 = new Date(Date.now() + 7 * 86400000);
+    const d2 = new Date(Date.now() + 10 * 86400000);
+    inEl.min = new Date().toISOString().split("T")[0];
+    inEl.value = d1.toISOString().split("T")[0];
+    if (outEl) {
+      outEl.min = inEl.value;
+      outEl.value = d2.toISOString().split("T")[0];
+    }
+  }
+
+  function updateLocalEstimate(serverQuote = null) {
+    if (serverQuote) {
+      document.getElementById("sum-label").textContent = serverQuote.unit_label;
+      document.getElementById("sum-sub").textContent = TG.money(serverQuote.subtotal);
+      const discRow = document.getElementById("sum-disc-row");
+      if (serverQuote.discount > 0) {
+        discRow.classList.remove("hidden");
+        document.getElementById("sum-disc").textContent = "-" + TG.money(serverQuote.discount);
+      } else {
+        discRow.classList.add("hidden");
+      }
+      document.getElementById("sum-tax").textContent = TG.money(serverQuote.taxes);
+      document.getElementById("sum-total").textContent = TG.money(serverQuote.total_amount);
+      return;
+    }
+
+    const travelers = Math.max(1, parseInt(document.getElementById("bk-travelers").value || "1", 10));
+    const tierSel = document.getElementById("bk-tier");
+    const mult = parseFloat(tierSel.options[tierSel.selectedIndex]?.dataset?.mult || "1");
+    let sub = 0;
+    let label = "";
+    if (ITEM_TYPE === "hotel") {
+      const inVal = document.getElementById("bk-checkin").value;
+      const outVal = document.getElementById("bk-checkout").value;
+      let nights = 2;
+      if (inVal && outVal) {
+        const diff = Math.round((new Date(outVal) - new Date(inVal)) / 86400000);
+        if (diff > 0) nights = diff;
+      }
+      const rooms = Math.max(1, Math.ceil(travelers / 2));
+      sub = BASE_PRICE * mult * nights * rooms;
+      label = `${rooms} room(s) × ${nights} night(s)`;
+    } else {
+      sub = BASE_PRICE * mult * travelers;
+      label = `${travelers} traveler(s) × ${tierSel.value}`;
+    }
+    const tax = sub * 0.08;
+    document.getElementById("sum-label").textContent = label;
+    document.getElementById("sum-sub").textContent = TG.money(sub);
+    document.getElementById("sum-disc-row").classList.add("hidden");
+    document.getElementById("sum-tax").textContent = TG.money(tax);
+    document.getElementById("sum-total").textContent = TG.money(sub + tax);
+  }
+
+  async function refreshQuoteWithPromo() {
+    const code = document.getElementById("bk-promo").value.trim().toUpperCase();
+    const msgEl = document.getElementById("promo-msg");
+    if (!code) {
+      APPLIED_PROMO = "";
+      msgEl.textContent = "Try: TRAVELGO10 · WELCOME15 · FLYHIGH50";
+      msgEl.style.color = "";
+      updateLocalEstimate();
+      return;
+    }
+    try {
+      const data = await TG.api("/api/promos/validate", {
+        method: "POST",
+        body: {
+          item_id: ITEM_ID,
+          promo_code: code,
+          travelers: parseInt(document.getElementById("bk-travelers").value || "1", 10),
+          tier: document.getElementById("bk-tier").value,
+          check_in: document.getElementById("bk-checkin").value,
+          check_out: document.getElementById("bk-checkout")?.value || "",
+        },
+      });
+      APPLIED_PROMO = code;
+      msgEl.textContent = `✓ Applied ${code}: ${data.quote.promo.label}`;
+      msgEl.style.color = "var(--green-600)";
+      updateLocalEstimate(data.quote);
+    } catch (err) {
+      APPLIED_PROMO = "";
+      msgEl.textContent = err.message;
+      msgEl.style.color = "var(--red-600)";
+      if (err.data?.quote) updateLocalEstimate(err.data.quote);
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    initDates();
+    updateLocalEstimate();
+
+    ["bk-checkin", "bk-checkout", "bk-travelers", "bk-tier"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener("change", () => (APPLIED_PROMO ? refreshQuoteWithPromo() : updateLocalEstimate()));
+    });
+
+    document.getElementById("apply-promo-btn").addEventListener("click", refreshQuoteWithPromo);
+
+    const bkForm = document.getElementById("booking-form");
+    if (bkForm) {
+      bkForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById("book-submit-btn");
+        if (!btn) return;
+        btn.disabled = true;
+        btn.textContent = "Confirming Booking…";
+        try {
+          const data = await TG.api("/api/bookings", {
+            method: "POST",
+            body: {
+              item_id: ITEM_ID,
+              check_in: document.getElementById("bk-checkin").value,
+              check_out: document.getElementById("bk-checkout")?.value || "",
+              travelers: parseInt(document.getElementById("bk-travelers").value || "1", 10),
+              tier: document.getElementById("bk-tier").value,
+              promo_code: APPLIED_PROMO || document.getElementById("bk-promo").value.trim(),
+              special_requests: document.getElementById("bk-notes").value.trim(),
+            },
+          });
+          document.getElementById("conf-pnr").textContent = data.booking.pnr;
+          document.getElementById("conf-title").textContent = data.booking.item_title;
+          document.getElementById("conf-dates").textContent = `${data.booking.check_in} → ${data.booking.check_out} · ${data.booking.travelers} traveler(s) (${data.booking.tier})`;
+          document.getElementById("conf-total").textContent = TG.money(data.booking.total_amount);
+          const modeLabel = data.notification?.delivery_mode === "aws_sns" ? "AWS SNS Published" : "Local SNS Simulated";
+          document.getElementById("conf-sns").textContent = `🔔 ${modeLabel} (${data.notification?.sns_message_id || "logged"}) — confirmation sent to Alerts Center.`;
+
+          const slotsEl = document.getElementById("avail-slots");
+          if (slotsEl) slotsEl.textContent = Math.max(0, parseInt(slotsEl.textContent, 10) - data.booking.travelers);
+          TG.openModal("booking-success-modal");
+          TG.toast(`Booking confirmed! PNR: ${data.booking.pnr}`, "success");
+        } catch (err) {
+          TG.toast(err.message, "error");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Confirm & Book Now";
+        }
+      });
+    }
+
+    const revForm = document.getElementById("review-form");
+    if (revForm) {
+      revForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        try {
+          const data = await TG.api(`/api/listings/${encodeURIComponent(ITEM_ID)}/reviews`, {
+            method: "POST",
+            body: {
+              rating: parseInt(document.getElementById("rev-rating").value, 10),
+              comment: document.getElementById("rev-comment").value.trim(),
+            },
+          });
+          document.getElementById("avg-rating").textContent = Number(data.rating).toFixed(1);
+          document.getElementById("rev-count").textContent = data.review_count;
+          document.getElementById("no-reviews")?.remove();
+          const list = document.getElementById("reviews-list");
+          list.insertAdjacentHTML("afterbegin", `
+            <div class="review-card">
+              <div class="flex-between">
+                <strong>${TG.escape(data.review.user_name)}</strong>
+                <span class="rating"><span class="star">★</span> ${data.review.rating}/5</span>
+              </div>
+              <p class="small muted mt-1" style="margin-bottom:0;">${TG.escape(data.review.comment)}</p>
+            </div>
+          `);
+          revForm.reset();
+          TG.toast("Review published!", "success");
+        } catch (err) {
+          TG.toast(err.message, "error");
+        }
+      });
+    }
+  });
+</script>
+{% endblock %}

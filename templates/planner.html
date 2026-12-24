@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% block title %}Trip Planner & Wishlist — Travel Go{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <h1>Trip Planner & Saved Wishlist</h1>
+    <p>Organize your day-by-day schedule and keep dream escapes ready to book whenever you are.</p>
+  </div>
+</section>
+
+<section class="section-sm">
+  <div class="container planner-layout">
+    <!-- Custom Itinerary Checklist -->
+    <div>
+      <div class="panel">
+        <h2 class="card-title" style="font-size:1.25rem;margin-bottom:14px;">Add Itinerary Activity</h2>
+        <form id="plan-form">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="plan-trip">Trip Name</label>
+              <input id="plan-trip" class="input" placeholder="Santorini Getaway" value="My Next Trip" required />
+            </div>
+            <div class="form-group">
+              <label for="plan-day">Day</label>
+              <input id="plan-day" class="input" placeholder="Day 1" value="Day 1" required />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="plan-title">Activity</label>
+              <input id="plan-title" class="input" placeholder="Sunset ferry cruise…" required />
+            </div>
+            <div class="form-group">
+              <label for="plan-time">Time</label>
+              <input id="plan-time" class="input" type="time" value="10:00" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="plan-notes">Notes</label>
+            <input id="plan-notes" class="input" placeholder="Tickets, packing tip, address…" />
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">+ Add to Itinerary</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="flex-between mb-2">
+          <h2 class="card-title" style="font-size:1.25rem;margin:0;">Your Itinerary Timeline</h2>
+          <span class="small muted" id="plan-count"></span>
+        </div>
+        <div id="plan-list"></div>
+      </div>
+    </div>
+
+    <!-- Saved Wishlist -->
+    <div class="panel">
+      <div class="flex-between mb-2">
+        <h2 class="card-title" style="font-size:1.25rem;margin:0;">Saved Wishlist</h2>
+        <span class="small muted" id="wish-count"></span>
+      </div>
+      <div id="wishlist-list"></div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  async function loadPlanner() {
+    try {
+      const [planData, wishData] = await Promise.all([TG.api("/api/itinerary"), TG.api("/api/wishlist")]);
+      renderPlans(planData.items || []);
+      renderWishlist(wishData.wishlist || []);
+    } catch (err) {
+      TG.toast(err.message, "error");
+    }
+  }
+
+  function renderPlans(items) {
+    document.getElementById("plan-count").textContent = `${items.length} item(s)`;
+    const wrap = document.getElementById("plan-list");
+    if (!items.length) {
+      wrap.innerHTML = `<div class="small muted">No activities added yet. Start building your schedule above!</div>`;
+      return;
+    }
+    wrap.innerHTML = items.map((x) => `
+      <div class="plan-item ${x.completed ? "done" : ""}">
+        <div style="display:flex;gap:12px;align-items:flex-start;">
+          <input type="checkbox" ${x.completed ? "checked" : ""} onchange="togglePlan('${TG.escape(x.entry_id)}', this.checked)" style="margin-top:5px;width:18px;height:18px;accent-color:var(--teal-800);" />
+          <div>
+            <div class="small" style="color:var(--teal-800);font-weight:700;">${TG.escape(x.trip_name)} · ${TG.escape(x.day_label)} · ${TG.escape(x.time || "")}</div>
+            <h4 style="margin:2px 0;">${TG.escape(x.title)}</h4>
+            ${x.notes ? `<div class="small muted">${TG.escape(x.notes)}</div>` : ""}
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="deletePlan('${TG.escape(x.entry_id)}')" aria-label="Delete">🗑</button>
+      </div>
+    `).join("");
+  }
+
+  function renderWishlist(items) {
+    document.getElementById("wish-count").textContent = `${items.length} saved`;
+    const wrap = document.getElementById("wishlist-list");
+    if (!items.length) {
+      wrap.innerHTML = `<div class="empty-state" style="padding:28px;"><div class="icon">♡</div><h3>Wishlist is empty</h3><p class="small">Tap the heart icon on any trip in Explore to save it here.</p><a href="/explore" class="btn btn-outline btn-sm mt-1">Browse Trips</a></div>`;
+      return;
+    }
+    wrap.innerHTML = items.map((w) => `
+      <div class="plan-item" style="align-items:center;">
+        <div class="flex" style="gap:12px;">
+          <img src="${TG.escape(w.image)}" alt="${TG.escape(w.title)}" style="width:76px;height:56px;border-radius:8px;object-fit:cover;" />
+          <div>
+            <strong style="display:block;font-size:0.94rem;">${TG.escape(w.title)}</strong>
+            <span class="small muted">${TG.escape(w.destination)} · <strong>${TG.money(w.price)}</strong></span>
+          </div>
+        </div>
+        <div class="flex">
+          <a href="/listing/${encodeURIComponent(w.item_id)}" class="btn btn-teal btn-sm">Book</a>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="removeWish('${TG.escape(w.item_id)}')">✕</button>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  async function togglePlan(id, completed) {
+    try {
+      await TG.api(`/api/itinerary/${encodeURIComponent(id)}`, { method: "PUT", body: { completed } });
+      loadPlanner();
+    } catch (err) {
+      TG.toast(err.message, "error");
+    }
+  }
+
+  async function deletePlan(id) {
+    try {
+      await TG.api(`/api/itinerary/${encodeURIComponent(id)}`, { method: "DELETE" });
+      TG.toast("Removed from itinerary.", "info");
+      loadPlanner();
+    } catch (err) {
+      TG.toast(err.message, "error");
+    }
+  }
+
+  async function removeWish(itemId) {
+    try {
+      await TG.api(`/api/wishlist/${encodeURIComponent(itemId)}`, { method: "DELETE" });
+      TG.toast("Removed from wishlist.", "info");
+      loadPlanner();
+    } catch (err) {
+      TG.toast(err.message, "error");
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    loadPlanner();
+    document.getElementById("plan-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await TG.api("/api/itinerary", {
+          method: "POST",
+          body: {
+            trip_name: document.getElementById("plan-trip").value.trim(),
+            day_label: document.getElementById("plan-day").value.trim(),
+            time: document.getElementById("plan-time").value,
+            title: document.getElementById("plan-title").value.trim(),
+            notes: document.getElementById("plan-notes").value.trim(),
+          },
+        });
+        document.getElementById("plan-title").value = "";
+        document.getElementById("plan-notes").value = "";
+        TG.toast("Added to your itinerary!", "success");
+        loadPlanner();
+      } catch (err) {
+        TG.toast(err.message, "error");
+      }
+    });
+  });
+</script>
+{% endblock %}

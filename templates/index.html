@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}Travel Go — Discover & Book Curated Trips, Hotels & Flights{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <img src="{{ url_for('static', filename='images/hero-banner.jpg') }}" alt="Mediterranean coastline at golden hour" class="hero-bg" />
+  <div class="hero-scrim"></div>
+  <div class="container hero-content">
+    <div class="hero-eyebrow">
+      <span>✦</span>
+      <span>Powered by AWS DynamoDB · Amazon SNS · IAM Roles</span>
+    </div>
+    <h1>Every horizon,<br />effortlessly booked.</h1>
+    <p class="lead">
+      Compare curated holiday packages, oceanfront boutique hotels, and seamless flights — all managed in one unified cloud platform with instant PNR confirmation and real-time travel alerts.
+    </p>
+
+    <form class="search-capsule" action="{{ url_for('explore') }}" method="get">
+      <div class="search-field">
+        <label for="hero-q">Destination or experience</label>
+        <input id="hero-q" name="q" type="text" placeholder="Santorini, Kyoto, Bali, Swiss Alps…" />
+      </div>
+      <div class="search-field">
+        <label for="hero-type">Category</label>
+        <select id="hero-type" name="type">
+          <option value="all">All Travel Options</option>
+          <option value="package">Holiday Packages</option>
+          <option value="hotel">Boutique Hotels</option>
+          <option value="flight">Flights</option>
+        </select>
+      </div>
+      <div class="search-field">
+        <label for="hero-price">Budget up to</label>
+        <select id="hero-price" name="max_price">
+          <option value="">Any Budget</option>
+          <option value="350">Under $350</option>
+          <option value="900">Under $900</option>
+          <option value="1500">Under $1,500</option>
+          <option value="2000">Under $2,000</option>
+        </select>
+      </div>
+      <div class="search-field">
+        <label for="hero-sort">Sort</label>
+        <select id="hero-sort" name="sort">
+          <option value="featured">Featured</option>
+          <option value="price_asc">Lowest Price</option>
+          <option value="rating">Top Rated</option>
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary btn-lg">Search Trips</button>
+    </form>
+
+    <div class="hero-pills">
+      <a href="{{ url_for('explore') }}?type=package" class="hero-pill">✦ Curated Packages</a>
+      <a href="{{ url_for('explore') }}?type=hotel" class="hero-pill">⌂ Boutique Stays</a>
+      <a href="{{ url_for('explore') }}?type=flight" class="hero-pill">✈ Direct & Express Flights</a>
+      <a href="{{ url_for('explore') }}?destination=Santorini" class="hero-pill">Santorini</a>
+      <a href="{{ url_for('explore') }}?destination=Kyoto" class="hero-pill">Kyoto</a>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-header">
+      <div>
+        <div class="eyebrow">Top Destinations</div>
+        <h2 class="section-title">Where travelers are heading next</h2>
+        <p class="section-sub">Explore {{ total_listings }} live travel listings across iconic coasts, mountain valleys, and cultural capitals.</p>
+      </div>
+      <a href="{{ url_for('explore') }}" class="btn btn-outline">View All Destinations →</a>
+    </div>
+
+    <div class="dest-grid">
+      {% for dest in destinations %}
+      <a class="dest-card" href="{{ url_for('explore') }}?destination={{ dest.name|urlencode }}">
+        <img src="{{ dest.image }}" alt="{{ dest.name }}, {{ dest.country }}" loading="lazy" />
+        <div class="dest-card-overlay">
+          <h3>{{ dest.name }}</h3>
+          <span>{{ dest.country }} · from ${{ '%.0f'|format(dest.min_price) }}</span>
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt">
+  <div class="container">
+    <div class="section-header">
+      <div>
+        <div class="eyebrow">Handpicked Deals</div>
+        <h2 class="section-title">Featured packages, stays & flights</h2>
+        <p class="section-sub">Use code <strong>TRAVELGO10</strong> for 10% off or <strong>WELCOME15</strong> for 15% off eligible trips.</p>
+      </div>
+      <div class="flex">
+        <a href="{{ url_for('explore') }}?type=package" class="btn btn-outline btn-sm">Packages</a>
+        <a href="{{ url_for('explore') }}?type=hotel" class="btn btn-outline btn-sm">Hotels</a>
+        <a href="{{ url_for('explore') }}?type=flight" class="btn btn-outline btn-sm">Flights</a>
+      </div>
+    </div>
+
+    <div class="card-grid">
+      {% for item in featured %}
+      <article class="card">
+        <div class="card-media">
+          <a href="{{ url_for('listing_detail', item_id=item.item_id) }}">
+            <img src="{{ item.image }}" alt="{{ item.title }}" loading="lazy" />
+          </a>
+          <div class="card-badges">
+            <span class="pill-tag {{ item.type }}">{{ item.type|capitalize }}{% if item.badge %} · {{ item.badge }}{% endif %}</span>
+            <button type="button" class="wish-btn" onclick="TG.toggleWishlist('{{ item.item_id }}', this)" aria-label="Save to wishlist">♡</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="card-meta">
+            <span>{{ item.destination }}, {{ item.country }}</span>
+            <span class="rating"><span class="star">★</span> {{ '%.1f'|format(item.rating) }}</span>
+          </div>
+          <h3 class="card-title"><a href="{{ url_for('listing_detail', item_id=item.item_id) }}">{{ item.title }}</a></h3>
+          <p class="card-desc">{{ item.summary }}</p>
+          <div class="small muted mb-2">{{ item.duration }} · <strong>{{ item.available_slots }}</strong> slot(s) left</div>
+          <div class="card-footer">
+            <div class="price-block">
+              {% if item.original_price and item.original_price > item.price %}
+                <span class="price-strike">${{ '%.0f'|format(item.original_price) }}</span>
+              {% endif %}
+              <span class="price">${{ '%.0f'|format(item.price) }}</span>
+              <span class="unit">{{ '/ night' if item.type == 'hotel' else '/ traveler' }}</span>
+            </div>
+            <a class="btn btn-teal btn-sm" href="{{ url_for('listing_detail', item_id=item.item_id) }}">View & Book</a>
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-header">
+      <div>
+        <div class="eyebrow">Built for Reliability</div>
+        <h2 class="section-title">Why book with Travel Go</h2>
+      </div>
+    </div>
+    <div class="features-grid">
+      <div class="feature-card">
+        <div class="feature-icon">⚡</div>
+        <h3>Instant PNR & E-Tickets</h3>
+        <p>Every confirmed booking generates a printable boarding summary, unique PNR code, and live slot tracking in DynamoDB.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🔔</div>
+        <h3>Real-Time SNS Alerts</h3>
+        <p>Amazon SNS dispatches instant booking confirmations, itinerary modifications, cancellations, and operator advisories.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🛡</div>
+        <h3>Least-Privilege IAM Security</h3>
+        <p>Zero hardcoded AWS keys. Production EC2 instances authenticate seamlessly through attached IAM Roles and Instance Profiles.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🗓</div>
+        <h3>All-in-One Trip Planner</h3>
+        <p>Save wishlist escapes, schedule day-by-day activities, modify dates, and manage refunds directly from your dashboard.</p>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}Explore Trips — Travel Go{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <h1>Explore Packages, Hotels & Flights</h1>
+    <p>Filter by destination, travel type, or budget. Real-time inventory powered by Travel Go API.</p>
+  </div>
+</section>
+
+<section class="section-sm">
+  <div class="container">
+    {% if missing_notice %}
+      <div class="alert alert-warn">{{ missing_notice }}</div>
+    {% endif %}
+
+    <div class="filter-bar">
+      <div class="flex-between">
+        <div class="tab-pills" id="type-tabs">
+          <button type="button" class="tab-pill active" data-type="all">All Options</button>
+          <button type="button" class="tab-pill" data-type="package">Holiday Packages</button>
+          <button type="button" class="tab-pill" data-type="hotel">Boutique Hotels</button>
+          <button type="button" class="tab-pill" data-type="flight">Flights</button>
+        </div>
+        <div class="small muted" id="result-count">Loading listings…</div>
+      </div>
+
+      <div class="filter-controls">
+        <input type="text" id="filter-q" class="input" placeholder="Search destination, airline, resort…" />
+        <select id="filter-dest" class="select">
+          <option value="">All Destinations</option>
+        </select>
+        <select id="filter-price" class="select">
+          <option value="">Any Max Price</option>
+          <option value="250">Up to $250</option>
+          <option value="600">Up to $600</option>
+          <option value="1000">Up to $1,000</option>
+          <option value="1600">Up to $1,600</option>
+          <option value="2500">Up to $2,500</option>
+        </select>
+        <select id="filter-sort" class="select">
+          <option value="featured">Sort: Featured</option>
+          <option value="price_asc">Price: Low to High</option>
+          <option value="price_desc">Price: High to Low</option>
+          <option value="rating">Highest Rated</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="listings-grid" class="card-grid"></div>
+    <div id="empty-state" class="empty-state hidden">
+      <div class="icon">🧭</div>
+      <h3>No matching trips found</h3>
+      <p>Try clearing a filter or searching for another destination.</p>
+      <button type="button" class="btn btn-outline mt-2" onclick="resetFilters()">Reset All Filters</button>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const state = {
+    type: "all",
+    q: "",
+    destination: "",
+    max_price: "",
+    sort: "featured",
+    wishlistIds: new Set(),
+  };
+
+  function readQueryParams() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("type")) state.type = params.get("type");
+    if (params.get("q")) state.q = params.get("q");
+    if (params.get("destination")) state.destination = params.get("destination");
+    if (params.get("max_price")) state.max_price = params.get("max_price");
+    if (params.get("sort")) state.sort = params.get("sort");
+
+    document.getElementById("filter-q").value = state.q;
+    document.getElementById("filter-price").value = state.max_price;
+    document.getElementById("filter-sort").value = state.sort;
+    document.querySelectorAll("#type-tabs .tab-pill").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.type === state.type);
+    });
+  }
+
+  async function loadDestinations() {
+    try {
+      const data = await TG.api("/api/destinations");
+      const sel = document.getElementById("filter-dest");
+      sel.innerHTML = `<option value="">All Destinations</option>` +
+        data.destinations.map((d) => `<option value="${TG.escape(d.name)}">${TG.escape(d.name)} (${TG.escape(d.country)})</option>`).join("");
+      if (state.destination) sel.value = state.destination;
+    } catch (e) { /* silent */ }
+  }
+
+  async function loadWishlist() {
+    try {
+      const data = await TG.api("/api/wishlist");
+      state.wishlistIds = new Set((data.wishlist || []).map((w) => w.item_id));
+    } catch (e) {
+      state.wishlistIds = new Set();
+    }
+  }
+
+  async function loadListings() {
+    const grid = document.getElementById("listings-grid");
+    const empty = document.getElementById("empty-state");
+    const countEl = document.getElementById("result-count");
+
+    const params = new URLSearchParams();
+    if (state.type && state.type !== "all") params.set("type", state.type);
+    if (state.q) params.set("q", state.q);
+    if (state.destination) params.set("destination", state.destination);
+    if (state.max_price) params.set("max_price", state.max_price);
+    if (state.sort) params.set("sort", state.sort);
+
+    countEl.textContent = "Searching…";
+    try {
+      const data = await TG.api("/api/listings?" + params.toString());
+      countEl.textContent = `${data.count} travel option(s) found`;
+      if (!data.listings.length) {
+        grid.innerHTML = "";
+        empty.classList.remove("hidden");
+        return;
+      }
+      empty.classList.add("hidden");
+      grid.innerHTML = data.listings.map((item) => TG.renderListingCard(item, state.wishlistIds)).join("");
+    } catch (err) {
+      countEl.textContent = "Error loading listings";
+      TG.toast(err.message, "error");
+    }
+  }
+
+  function resetFilters() {
+    state.type = "all";
+    state.q = "";
+    state.destination = "";
+    state.max_price = "";
+    state.sort = "featured";
+    document.getElementById("filter-q").value = "";
+    document.getElementById("filter-dest").value = "";
+    document.getElementById("filter-price").value = "";
+    document.getElementById("filter-sort").value = "featured";
+    document.querySelectorAll("#type-tabs .tab-pill").forEach((btn) => btn.classList.toggle("active", btn.dataset.type === "all"));
+    loadListings();
+  }
+
+  document.addEventListener("DOMContentLoaded", async () => {
+    readQueryParams();
+    await Promise.all([loadDestinations(), loadWishlist()]);
+    await loadListings();
+
+    document.querySelectorAll("#type-tabs .tab-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.type = btn.dataset.type;
+        document.querySelectorAll("#type-tabs .tab-pill").forEach((b) => b.classList.toggle("active", b === btn));
+        loadListings();
+      });
+    });
+
+    let debounce;
+    document.getElementById("filter-q").addEventListener("input", (e) => {
+      clearTimeout(debounce);
+      debounce = setTimeout(() => { state.q = e.target.value.trim(); loadListings(); }, 260);
+    });
+    document.getElementById("filter-dest").addEventListener("change", (e) => { state.destination = e.target.value; loadListings(); });
+    document.getElementById("filter-price").addEventListener("change", (e) => { state.max_price = e.target.value; loadListings(); });
+    document.getElementById("filter-sort").addEventListener("change", (e) => { state.sort = e.target.value; loadListings(); });
+  });
+</script>
+{% endblock %}

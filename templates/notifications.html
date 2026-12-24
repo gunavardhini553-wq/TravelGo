@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}SNS Alerts Center — Travel Go{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container flex-between">
+    <div>
+      <h1>Notifications & SNS Alerts Center</h1>
+      <p>Every booking confirmation, itinerary update, cancellation, and travel advisory dispatched via Amazon SNS (or local simulation).</p>
+    </div>
+    <button type="button" class="btn btn-outline" style="background:#fff;" onclick="markAllRead()">Mark All Read</button>
+  </div>
+</section>
+
+<section class="section-sm">
+  <div class="container">
+    <div id="notif-mode-banner" class="alert alert-info mb-2">Loading notification delivery status…</div>
+    <div id="notif-list"></div>
+    <div id="notif-empty" class="empty-state hidden">
+      <div class="icon">🔔</div>
+      <h3>You're all caught up</h3>
+      <p>Booking confirmations and travel advisories will appear here in real time.</p>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const EVENT_ICON = {
+    BOOKING_CONFIRMED: "✅",
+    BOOKING_UPDATED: "🔄",
+    BOOKING_CANCELLED: "⚠️",
+    TRAVEL_ADVISORY: "📣",
+    WELCOME_USER: "✦",
+  };
+
+  async function loadNotifications() {
+    try {
+      const data = await TG.api("/api/notifications");
+      const banner = document.getElementById("notif-mode-banner");
+      banner.innerHTML = data.mode === "aws"
+        ? `<strong>Delivery Mode: AWS Live (Amazon SNS)</strong> · ${data.unread_count} unread alert(s).`
+        : `<strong>Delivery Mode: Local SNS Simulation</strong> — alerts are persisted locally in <code>instance/demo_data.json</code> with simulated SNS MessageIds. (${data.unread_count} unread)`;
+
+      const wrap = document.getElementById("notif-list");
+      const empty = document.getElementById("notif-empty");
+      const items = data.notifications || [];
+      if (!items.length) {
+        wrap.innerHTML = "";
+        empty.classList.remove("hidden");
+        return;
+      }
+      empty.classList.add("hidden");
+      wrap.innerHTML = items.map((n) => `
+        <article class="notif-item ${n.read ? "" : "unread"}">
+          <div class="notif-icon">${EVENT_ICON[n.event_type] || "🔔"}</div>
+          <div style="flex:1;">
+            <div class="flex-between">
+              <div class="flex" style="gap:8px;flex-wrap:wrap;">
+                <strong>${TG.escape(n.subject)}</strong>
+                <span class="status-badge status-${TG.escape(n.delivery_mode)}">${TG.escape(n.delivery_mode.replace(/_/g, " "))}</span>
+              </div>
+              <span class="small muted">${TG.formatDate(n.created_at)}</span>
+            </div>
+            <p class="small mt-1" style="margin-bottom:6px;white-space:pre-line;">${TG.escape(n.message)}</p>
+            <div class="small muted">Event: <code>${TG.escape(n.event_type)}</code> · SNS ID: <code>${TG.escape(n.sns_message_id || "—")}</code></div>
+          </div>
+        </article>
+      `).join("");
+    } catch (err) {
+      TG.toast(err.message, "error");
+    }
+  }
+
+  async function markAllRead() {
+    try {
+      const data = await TG.api("/api/notifications/mark-read", { method: "POST" });
+      TG.toast(data.message, "success");
+      document.getElementById("nav-notif-badge")?.remove();
+      loadNotifications();
+    } catch (err) {
+      TG.toast(err.message, "error");
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", loadNotifications);
+</script>
+{% endblock %}
